@@ -1,0 +1,167 @@
+import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../core/errors/error_handler.dart';
+import '../../../core/widgets/order_card.dart';
+import '../../../core/widgets/responsive_layout.dart';
+import '../../../shared/models/order.dart';
+import '../../../shared/models/profile.dart';
+import '../../auth/screens/auth_gate.dart';
+import 'new_order_screen.dart';
+
+class MerchantHomeScreen extends StatefulWidget {
+  const MerchantHomeScreen({super.key, required this.profile});
+  final Profile profile;
+
+  @override
+  State<MerchantHomeScreen> createState() => _MerchantHomeScreenState();
+}
+
+class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
+  final _db = Supabase.instance.client;
+  late Stream<List<Map<String, dynamic>>> _orders = _watch();
+
+  Stream<List<Map<String, dynamic>>> _watch() => _db
+      .from('orders')
+      .stream(primaryKey: ['id'])
+      .eq('merchant_id', widget.profile.id)
+      .order('created_at');
+
+  Future<List<Map<String, dynamic>>> _ledger() =>
+      _db.from('merchant_ledger').select().eq('merchant_id', widget.profile.id);
+
+  Future<void> _cancel(Order order) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('إلغاء الطلب؟'),
+        content: Text(order.text('tracking_code')),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: const Text('تراجع')),
+          TextButton(
+              onPressed: () => Navigator.pop(c, true),
+              child: const Text('إلغاء الطلب')),
+        ],
+      ),
+    );
+    if (yes != true) return;
+    try {
+      final rows = await _db
+          .from('orders')
+          .update({'status': 'cancelled'})
+          .eq('id', order.id)
+          .select();
+      if (rows.isEmpty && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('لم يعد إلغاء هذا الطلب ممكناً')));
+      }
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
+  Widget _failed(Object error, VoidCallback retry) => Center(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text(errorMessage(error)),
+          TextButton(onPressed: retry, child: const Text('إعادة المحاولة')),
+        ]),
+      );
+
+  Widget _ordersTab() => StreamBuilder<List<Map<String, dynamic>>>(
+        stream: _orders,
+        builder: (_, snap) {
+          if (snap.hasError) {
+            return _failed(
+                snap.error!, () => setState(() => _orders = _watch()));
+          }
+          if (!snap.hasData) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snap.data!.isEmpty) {
+            return const Center(
+                child: Text('لا توجد طلبات بعد. اضغط "طلب جديد"'));
+          }
+          return CenteredBody(children: [
+            for (final order in snap.data!.map(Order.new))
+              OrderCard(
+                key: ValueKey(order.id),
+                order: order,
+                onCancel: const ['pending', 'assigned'].contains(order.status)
+                    ? () => _cancel(order)
+                    : null,
+              ),
+            const SizedBox(height: 72),
+          ]);
+        },
+      );
+
+  Widget _ledgerTab() => StatefulBuilder(
+        builder: (_, refresh) => FutureBuilder<List<Map<String, dynamic>>>(
+          future: _ledger(),
+          builder: (_, snap) {
+            if (snap.connectionState != ConnectionState.done) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            if (snap.hasError) {
+              return _failed(snap.error!, () => refresh(() {}));
+            }
+            final rows = snap.data ?? [];
+            return CenteredBody(children: [
+              if (rows.isEmpty)
+                const Center(child: Text('لا توجد طلبات مسلّمة بعد')),
+              for (final row in rows.map(Order.new)) ...[
+                Text('العملة: ${row.text('currency')}',
+                    style: Theme.of(context).textTheme.titleMedium),
+                for (final (label, key) in const [
+                  ('مبيعات الطلبات المسلّمة', 'total_sales'),
+                  ('المبالغ المصفّاة', 'settled'),
+                  ('المستحق لك لدى الشركة', 'due'),
+                ])
+                  Card(
+                    child: ListTile(
+                      title: Text(label),
+                      trailing: Text(formatMoney(row.money(key)),
+                          style: Theme.of(context).textTheme.titleLarge),
+                    ),
+                  ),
+                const SizedBox(height: 12),
+              ],
+              TextButton.icon(
+                  onPressed: () => refresh(() {}),
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('تحديث')),
+            ]);
+          },
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) => DefaultTabController(
+        length: 2,
+        child: Scaffold(
+          appBar: AppBar(
+            title: Text('متجر ${widget.profile.fullName}'),
+            actions: [
+              IconButton(
+                  tooltip: 'تسجيل الخروج',
+                  onPressed: () => signOut(context),
+                  icon: const Icon(Icons.logout)),
+            ],
+            bottom: const TabBar(
+              labelColor: Colors.white,
+              unselectedLabelColor: Colors.white70,
+              indicatorColor: Colors.white,
+              tabs: [Tab(text: 'طلباتي'), Tab(text: 'كشف الحساب')],
+            ),
+          ),
+          body: TabBarView(children: [_ordersTab(), _ledgerTab()]),
+          floatingActionButton: FloatingActionButton.extended(
+            onPressed: () => Navigator.push(context,
+                MaterialPageRoute(builder: (_) => const NewOrderScreen())),
+            icon: const Icon(Icons.add),
+            label: const Text('طلب جديد'),
+          ),
+        ),
+      );
+}

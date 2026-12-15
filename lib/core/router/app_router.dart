@@ -1,0 +1,14 @@
+import 'package:go_router/go_router.dart';
+import '../../features/auth/screens/auth_gate.dart';
+import '../../features/tracking/screens/public_tracking_screen.dart';
+
+final appRouter = GoRouter(
+  routes: [
+    GoRoute(path: '/', builder: (_, __) => const AuthGate()),
+    GoRoute(
+      path: '/track',
+      builder: (_, state) =>
+          PublicTrackingScreen(initialCode: state.uri.queryParameters['code']),
+    ),
+  ],
+);
