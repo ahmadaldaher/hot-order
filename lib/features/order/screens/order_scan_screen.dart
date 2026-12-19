@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart' show DateFormat;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/errors/error_handler.dart';
+import '../../../core/utils/order_actions.dart';
 import '../../../core/utils/status_flow.dart';
 import '../../../core/widgets/order_card.dart';
 import '../../../core/widgets/responsive_layout.dart';
@@ -25,13 +27,22 @@ class _OrderScanScreenState extends ConsumerState<OrderScanScreen> {
   final _db = Supabase.instance.client;
   Future<Map<String, dynamic>?>? _future;
 
-  Future<Map<String, dynamic>?> _load() => _db
-      .from('orders')
-      .select()
-      .eq('tracking_code', widget.code.trim().toUpperCase())
-      .maybeSingle();
+  Future<Map<String, dynamic>?> _load() async {
+    final row = await _db
+        .from('orders')
+        .select()
+        .eq('tracking_code', widget.code.trim().toUpperCase())
+        .maybeSingle();
+    if (row == null) return null;
+    final logs = await _db
+        .from('order_logs')
+        .select()
+        .eq('order_id', row['id'])
+        .order('changed_at');
+    return {...row, '_logs': logs};
+  }
 
-  Future<void> _set(Order order, String status, String label) async {
+  Future<void> _set(Order order, String status, String label, String role) async {
     if (const ['delivered', 'returned', 'cancelled'].contains(status)) {
       final yes = await showDialog<bool>(
         context: context,
@@ -50,20 +61,12 @@ class _OrderScanScreenState extends ConsumerState<OrderScanScreen> {
       );
       if (yes != true) return;
     }
-    try {
-      final rows = await _db
-          .from('orders')
-          .update({'status': status})
-          .eq('id', order.id)
-          .select();
-      if (!mounted) return;
+    if (!mounted) return;
+    final ok = await changeStatus(context, role, order.id, status);
+    if (ok && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(rows.isEmpty
-              ? 'لا يمكنك تعديل هذا الطلب الآن'
-              : 'تم تحديث الحالة: ${orderStatuses[status]?.$1 ?? status}')));
+          content: Text('تم تحديث الحالة: ${orderStatuses[status]?.$1 ?? status}')));
       setState(() => _future = _load());
-    } catch (e) {
-      if (mounted) showError(context, e);
     }
   }
 
@@ -103,9 +106,23 @@ class _OrderScanScreenState extends ConsumerState<OrderScanScreen> {
             Wrap(spacing: 8, runSpacing: 8, children: [
               for (final (status, label) in steps)
                 FilledButton.tonal(
-                    onPressed: () => _set(order, status, label),
+                    onPressed: () => _set(order, status, label, p.role),
                     child: Text(label)),
             ]),
+            const SizedBox(height: 12),
+            ExpansionTile(
+              title: const Text('سجل الحالات'),
+              children: [
+                for (final l in (snap.data!['_logs'] as List))
+                  ListTile(
+                    dense: true,
+                    title: Text(orderStatuses['${l['new_status']}']?.$1 ??
+                        '${l['new_status']}'),
+                    subtitle: Text(DateFormat('yyyy/MM/dd HH:mm')
+                        .format(DateTime.parse('${l['changed_at']}').toLocal())),
+                  ),
+              ],
+            ),
           ]);
         },
       );

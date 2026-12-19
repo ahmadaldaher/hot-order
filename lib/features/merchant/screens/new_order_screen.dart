@@ -34,6 +34,7 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
   String? _currency;
   bool _loading = true;
   bool _busy = false;
+  bool _sent = false;
 
   @override
   void initState() {
@@ -77,7 +78,7 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
     setState(() => _busy = true);
     try {
       final whatsapp = _value('customer_phone_whatsapp');
-      await Supabase.instance.client.from('orders').insert({
+      final created = await Supabase.instance.client.from('orders').insert({
         'customer_name': _value('customer_name'),
         'customer_city': _value('customer_city'),
         'customer_address': _value('customer_address'),
@@ -90,7 +91,11 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
         'route_tag': _route,
         'currency': _currency,
         'merchant_id': Supabase.instance.client.auth.currentUser!.id,
-      });
+      }).select('id').single();
+      if (_sent) {
+        await Supabase.instance.client.rpc('mark_merchant_sent',
+            params: {'p_order': created['id'], 'p_sent': true});
+      }
       if (!mounted) return;
       ScaffoldMessenger.of(context)
           .showSnackBar(const SnackBar(content: Text('تم إنشاء الطلب')));
@@ -182,6 +187,14 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
           _input('goods_price', 'ثمن البضاعة', number: true),
           _input('delivery_fee', 'أجور التوصيل', number: true),
           _input('notes', 'ملاحظات', required: false),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('هل أرسلت الطلب إلى الشركة؟'),
+            subtitle: Text(_sent ? 'نعم، تم إرساله' : 'لا، لم أرسله بعد'),
+            value: _sent,
+            onChanged: (v) => setState(() => _sent = v),
+          ),
+          const SizedBox(height: 8),
           FilledButton(
             onPressed: _busy ? null : _save,
             child: _busy

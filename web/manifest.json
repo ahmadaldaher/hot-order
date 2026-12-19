@@ -1,6 +1,6 @@
 {
-    "name": "hot_order",
-    "short_name": "hot_order",
+    "name": "HOT ORDER",
+    "short_name": "HOT ORDER",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",

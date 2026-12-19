@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import '../../../core/widgets/order_qr_dialog.dart';
 import '../../../core/errors/error_handler.dart';
+import '../../../core/utils/order_actions.dart';
+import '../../../core/utils/status_flow.dart';
 import '../../../core/widgets/order_card.dart';
+import '../../../core/widgets/order_qr_dialog.dart';
+import '../../../core/widgets/pin_dialog.dart';
 import '../../../core/widgets/responsive_layout.dart';
 import '../../../core/widgets/status_chip.dart';
 import '../../../shared/models/order.dart';
@@ -10,21 +13,6 @@ import '../../../shared/models/profile.dart';
 import '../../auth/screens/auth_gate.dart';
 
 const _activeStatuses = ['assigned', 'picked_up', 'in_transit'];
-
-// الانتقالات المسموحة للمندوب (نفس قواعد قاعدة البيانات)
-const Map<String, List<(String, String)>> _nextSteps = {
-  'assigned': [('picked_up', 'تم الاستلام'), ('cancelled', 'إلغاء')],
-  'picked_up': [
-    ('in_transit', 'قيد التوصيل'),
-    ('returned', 'مرتجع'),
-    ('cancelled', 'إلغاء')
-  ],
-  'in_transit': [
-    ('delivered', 'تم التسليم'),
-    ('returned', 'مرتجع'),
-    ('cancelled', 'إلغاء')
-  ],
-};
 
 class DriverHomeScreen extends StatefulWidget {
   const DriverHomeScreen({super.key, required this.profile});
@@ -47,38 +35,50 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   Future<List<Map<String, dynamic>>> _ledger() =>
       _db.from('driver_ledger').select().eq('driver_id', widget.profile.id);
 
-  Future<void> _setStatus(Order order, String status) async {
-    if (const ['delivered', 'returned', 'cancelled'].contains(status)) {
-      final label = orderStatuses[status]!.$1;
-      final yes = await showDialog<bool>(
+  Future<bool> _confirm(String title, String body, String action) async =>
+      await showDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
-          title: Text('تأكيد: $label'),
-          content: Text(order.text('tracking_code')),
+          title: Text(title),
+          content: Text(body),
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(c, false),
                 child: const Text('تراجع')),
             TextButton(
-                onPressed: () => Navigator.pop(c, true),
-                child: Text(label)),
+                onPressed: () => Navigator.pop(c, true), child: Text(action)),
           ],
         ),
-      );
-      if (yes != true) return;
+      ) ??
+      false;
+
+  Future<void> _respond(Order order, bool accept) async {
+    if (!accept &&
+        !await _confirm('رفض الطلب؟', order.text('tracking_code'), 'رفض')) {
+      return;
     }
     try {
-      final rows = await _db
-          .from('orders')
-          .update({'status': status})
-          .eq('id', order.id)
-          .select();
-      if (rows.isEmpty && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('لا يمكن تعديل هذا الطلب الآن')));
+      await _db.rpc('respond_assignment',
+          params: {'p_order': order.id, 'p_accept': accept});
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(accept ? 'تم قبول الطلب' : 'تم رفض الطلب')));
       }
     } catch (e) {
       if (mounted) showError(context, e);
+    }
+  }
+
+  Future<void> _setStatus(Order order, String status, String label) async {
+    if (const ['delivered', 'returned'].contains(status) &&
+        !await _confirm('تأكيد: $label', order.text('tracking_code'), label)) {
+      return;
+    }
+    if (!mounted) return;
+    final ok = await changeStatus(context, 'driver', order.id, status);
+    if (ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('تم تحديث الحالة: ${orderStatuses[status]?.$1}')));
     }
   }
 
@@ -89,6 +89,27 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
         ]),
       );
 
+  List<Widget> _actions(Order order) {
+    if (order.status == 'assigned' &&
+        order.data['assignment_status'] == 'awaiting') {
+      return [
+        FilledButton(
+            onPressed: () => _respond(order, true),
+            child: const Text('قبول الطلب')),
+        OutlinedButton(
+            onPressed: () => _respond(order, false),
+            child: const Text('رفض')),
+      ];
+    }
+    return [
+      for (final (status, label)
+          in driverNextSteps[order.status] ?? const <(String, String)>[])
+        FilledButton.tonal(
+            onPressed: () => _setStatus(order, status, label),
+            child: Text(label)),
+    ];
+  }
+
   Widget _list(List<Order> orders, String empty) => orders.isEmpty
       ? Center(child: Text(empty))
       : CenteredBody(children: [
@@ -97,13 +118,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
               key: ValueKey(order.id),
               order: order,
               showMerchant: true,
-              extra: [
-                for (final (status, label) in _nextSteps[order.status] ?? const <(String, String)>[])
-                  FilledButton.tonal(
-                    onPressed: () => _setStatus(order, status),
-                    child: Text(label),
-                  ),
-              ],
+              extra: _actions(order),
             ),
         ]);
 
@@ -154,6 +169,10 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
           appBar: AppBar(
             title: Text('المندوب ${widget.profile.fullName}'),
             actions: [
+              IconButton(
+                  tooltip: 'رمز PIN',
+                  onPressed: () => showPinSetup(context),
+                  icon: const Icon(Icons.pin)),
               IconButton(
                   tooltip: 'فتح طلب برمزه',
                   onPressed: () => openOrderByCode(context),

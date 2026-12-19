@@ -1,11 +1,16 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart' show NumberFormat;
+import 'package:intl/intl.dart' show DateFormat, NumberFormat;
 import '../../shared/models/order.dart';
 import '../utils/phone_utils.dart';
 import 'order_qr_dialog.dart';
 import 'status_chip.dart';
 
 String formatMoney(num value) => NumberFormat('#,##0.##', 'en').format(value);
+
+String _when(String iso) {
+  final d = DateTime.tryParse(iso);
+  return d == null ? '—' : DateFormat('yyyy/MM/dd HH:mm').format(d.toLocal());
+}
 
 class OrderCard extends StatelessWidget {
   const OrderCard({
@@ -56,6 +61,15 @@ class OrderCard extends StatelessWidget {
           if (showMerchant)
             Text('المتجر: ${order.text('merchant_name')} - '
                 '${order.text('store_address')}'),
+          Text('آخر تغيير للحالة: ${_when(order.text('status_changed_at'))}'),
+          Text('التاجر: ${order.data['sent_by_merchant'] == true ? 'أرسل الطلب ✓' : 'لم يرسله بعد'}'
+              '   •   الإدارة: ${order.data['received_by_admin'] == true ? 'استلمته ✓ (${_when(order.text('received_at'))})' : 'لم تستلمه بعد'}'),
+          if (order.data['assignment_status'] == 'awaiting')
+            const Text('بانتظار قبول المندوب'),
+          if (order.status == 'returned')
+            Text(order.data['returned_to_merchant'] == true
+                ? 'أُعيد إلى المتجر ✓ (${_when(order.text('returned_to_merchant_at'))})'
+                : 'مرتجع: لم يُسلَّم للمتجر بعد'),
           if (order.text('notes').isNotEmpty)
             Text('ملاحظات: ${order.text('notes')}'),
           Wrap(children: [

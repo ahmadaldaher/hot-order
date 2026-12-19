@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/pin_dialog.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/errors/error_handler.dart';
@@ -48,15 +49,13 @@ class _AdminSettlementsTabState extends State<AdminSettlementsTab> {
       ),
     );
     if (yes != true) return;
-    try {
-      await _db.rpc('settle_account',
-          params: {'p_user_id': id, 'p_currency': cur});
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('تمت التصفية')));
-      }
-    } catch (e) {
-      if (mounted) showError(context, e);
+    if (!mounted) return;
+    final ok = await runSensitive(context, 'settle_account_pin',
+        {'p_user_id': id, 'p_currency': cur},
+        title: 'رمز PIN لتأكيد التصفية');
+    if (ok && mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('تمت التصفية')));
     }
     if (mounted) setState(() {});
   }

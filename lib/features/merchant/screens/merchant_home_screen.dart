@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/errors/error_handler.dart';
+import '../../../core/utils/order_actions.dart';
 import '../../../core/widgets/order_card.dart';
 import '../../../core/widgets/responsive_layout.dart';
 import '../../../shared/models/order.dart';
@@ -46,16 +47,16 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
       ),
     );
     if (yes != true) return;
+    if (!mounted) return;
+    await changeStatus(context, 'merchant', order.id, 'cancelled');
+  }
+
+  Future<void> _toggleSent(Order order) async {
     try {
-      final rows = await _db
-          .from('orders')
-          .update({'status': 'cancelled'})
-          .eq('id', order.id)
-          .select();
-      if (rows.isEmpty && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('لم يعد إلغاء هذا الطلب ممكناً')));
-      }
+      await _db.rpc('mark_merchant_sent', params: {
+        'p_order': order.id,
+        'p_sent': order.data['sent_by_merchant'] != true
+      });
     } catch (e) {
       if (mounted) showError(context, e);
     }
@@ -90,6 +91,19 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
                 onCancel: const ['pending', 'assigned'].contains(order.status)
                     ? () => _cancel(order)
                     : null,
+                extra: [
+                  if (const ['pending', 'assigned'].contains(order.status) &&
+                      order.data['received_by_admin'] != true)
+                    TextButton.icon(
+                      onPressed: () => _toggleSent(order),
+                      icon: Icon(order.data['sent_by_merchant'] == true
+                          ? Icons.undo
+                          : Icons.local_shipping_outlined),
+                      label: Text(order.data['sent_by_merchant'] == true
+                          ? 'إلغاء تحديد الإرسال'
+                          : 'تحديد كمُرسَل'),
+                    ),
+                ],
               ),
             const SizedBox(height: 72),
           ]);

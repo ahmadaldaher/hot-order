@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../../core/utils/order_actions.dart';
+import '../../../core/widgets/pin_dialog.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/errors/error_handler.dart';
 import '../../../core/widgets/order_card.dart';
@@ -44,7 +46,9 @@ class _AdminOrdersTabState extends State<AdminOrdersTab> {
       builder: (_) => _DriverPicker(order: order),
     );
     if (picked == null) return;
-    await _update(order, {'driver_id': picked.isEmpty ? null : picked});
+    if (!mounted) return;
+    await runSensitive(context, 'assign_driver',
+        {'p_order': order.id, 'p_driver': picked.isEmpty ? null : picked});
   }
 
   Future<void> _cancel(Order order) async {
@@ -63,7 +67,9 @@ class _AdminOrdersTabState extends State<AdminOrdersTab> {
         ],
       ),
     );
-    if (yes == true) await _update(order, {'status': 'cancelled'});
+    if (yes == true && mounted) {
+      await changeStatus(context, 'admin', order.id, 'cancelled');
+    }
   }
 
   @override
@@ -129,6 +135,26 @@ class _AdminOrdersTabState extends State<AdminOrdersTab> {
                 order: order,
                 showMerchant: true,
                 extra: [
+                  if (!const ['delivered', 'returned', 'cancelled']
+                      .contains(order.status))
+                    TextButton(
+                      onPressed: () => runSensitive(context, 'mark_received', {
+                        'p_order': order.id,
+                        'p_received': order.data['received_by_admin'] != true
+                      }),
+                      child: Text(order.data['received_by_admin'] == true
+                          ? 'إلغاء تسجيل الاستلام'
+                          : 'تسجيل استلام الطلب'),
+                    ),
+                  if (order.status == 'returned' &&
+                      order.data['returned_to_merchant'] != true)
+                    TextButton(
+                      onPressed: () => runSensitive(
+                          context,
+                          'mark_returned_to_merchant',
+                          {'p_order': order.id, 'p_value': true}),
+                      child: const Text('تم إرجاعه للمتجر'),
+                    ),
                   if (const ['pending', 'assigned'].contains(order.status))
                     FilledButton.tonal(
                       onPressed: () => _assign(order),

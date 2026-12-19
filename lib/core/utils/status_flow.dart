@@ -1,16 +1,8 @@
-// الإجراءات المتاحة لكل دور على الطلب (تطابق قواعد قاعدة البيانات)
+// الإجراءات المتاحة لكل دور على الطلب (الخادم يتحقق منها مرة أخرى)
 const Map<String, List<(String, String)>> driverNextSteps = {
-  'assigned': [('picked_up', 'تم الاستلام'), ('cancelled', 'إلغاء')],
-  'picked_up': [
-    ('in_transit', 'قيد التوصيل'),
-    ('returned', 'مرتجع'),
-    ('cancelled', 'إلغاء')
-  ],
-  'in_transit': [
-    ('delivered', 'تم التسليم'),
-    ('returned', 'مرتجع'),
-    ('cancelled', 'إلغاء')
-  ],
+  'assigned': [('picked_up', 'تم الاستلام')],
+  'picked_up': [('in_transit', 'قيد التوصيل'), ('returned', 'مرتجع')],
+  'in_transit': [('delivered', 'تم التسليم'), ('returned', 'مرتجع')],
 };
 
 const _adminSteps = [
