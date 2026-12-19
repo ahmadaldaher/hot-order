@@ -28,11 +28,23 @@ jobs:
       - run: flutter pub get
 
       - name: Build web
-        run: >
-          flutter build web --release --no-web-resources-cdn
-          --base-href "/${{ github.event.repository.name }}/"
-          --dart-define=SUPABASE_URL=${{ secrets.SUPABASE_URL }}
-          --dart-define=SUPABASE_ANON_KEY=${{ secrets.SUPABASE_ANON_KEY }}
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          # تنظيف القيم من أي مسافات أو أسطر زائدة، ومن /rest/v1 إن وُجدت
+          URL=$(printf '%s' "$SUPABASE_URL" | tr -d '[:space:]')
+          URL=${URL%/}
+          URL=${URL%/rest/v1}
+          KEY=$(printf '%s' "$SUPABASE_ANON_KEY" | tr -d '[:space:]')
+          if [ -z "$URL" ] || [ -z "$KEY" ]; then
+            echo "SUPABASE_URL أو SUPABASE_ANON_KEY غير موجود في Secrets"
+            exit 1
+          fi
+          flutter build web --release --no-web-resources-cdn \
+            --base-href "/${{ github.event.repository.name }}/" \
+            --dart-define=SUPABASE_URL="$URL" \
+            --dart-define=SUPABASE_ANON_KEY="$KEY"
 
       - uses: actions/upload-pages-artifact@v3
         with:
