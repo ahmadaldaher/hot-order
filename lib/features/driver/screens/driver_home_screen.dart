@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../core/widgets/order_qr_dialog.dart';
 import '../../../core/errors/error_handler.dart';
 import '../../../core/widgets/order_card.dart';
 import '../../../core/widgets/responsive_layout.dart';
@@ -154,11 +155,17 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
             title: Text('المندوب ${widget.profile.fullName}'),
             actions: [
               IconButton(
+                  tooltip: 'فتح طلب برمزه',
+                  onPressed: () => openOrderByCode(context),
+                  icon: const Icon(Icons.qr_code_scanner)),
+              IconButton(
                   tooltip: 'تسجيل الخروج',
                   onPressed: () => signOut(context),
                   icon: const Icon(Icons.logout)),
             ],
             bottom: const TabBar(
+              isScrollable: true,
+              tabAlignment: TabAlignment.center,
               labelColor: Colors.white,
               unselectedLabelColor: Colors.white70,
               indicatorColor: Colors.white,

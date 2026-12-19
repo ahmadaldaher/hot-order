@@ -149,6 +149,8 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
                   icon: const Icon(Icons.logout)),
             ],
             bottom: const TabBar(
+              isScrollable: true,
+              tabAlignment: TabAlignment.center,
               labelColor: Colors.white,
               unselectedLabelColor: Colors.white70,
               indicatorColor: Colors.white,

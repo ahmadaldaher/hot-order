@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../core/widgets/order_qr_dialog.dart';
 import '../../../core/errors/error_handler.dart';
 import '../../../core/widgets/responsive_layout.dart';
 import '../../../shared/models/profile.dart';
@@ -172,11 +173,17 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
             title: const Text('لوحة الإدارة'),
             actions: [
               IconButton(
+                  tooltip: 'فتح طلب برمزه',
+                  onPressed: () => openOrderByCode(context),
+                  icon: const Icon(Icons.qr_code_scanner)),
+              IconButton(
                   tooltip: 'تسجيل الخروج',
                   onPressed: () => signOut(context),
                   icon: const Icon(Icons.logout)),
             ],
             bottom: const TabBar(
+              isScrollable: true,
+              tabAlignment: TabAlignment.center,
               labelColor: Colors.white,
               unselectedLabelColor: Colors.white70,
               indicatorColor: Colors.white,

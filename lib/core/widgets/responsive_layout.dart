@@ -10,7 +10,7 @@ class CenteredBody extends StatelessWidget {
           builder: (_, box) => ListView(
             padding: EdgeInsets.symmetric(
               vertical: 24,
-              horizontal: box.maxWidth > 600 ? (box.maxWidth - 560) / 2 : 16,
+              horizontal: box.maxWidth > 760 ? (box.maxWidth - 720) / 2 : 16,
             ),
             children: children,
           ),
