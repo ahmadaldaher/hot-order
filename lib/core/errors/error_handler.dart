@@ -3,9 +3,21 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 String errorMessage(Object error) {
   if (error is AuthException) {
-    return error.message.contains('Invalid login')
-        ? 'البريد أو كلمة المرور غير صحيحة'
-        : 'تعذر تسجيل الدخول. حاول مرة أخرى';
+    final m = error.message.toLowerCase();
+    if (m.contains('invalid login')) {
+      return 'البريد أو كلمة المرور غير صحيحة';
+    }
+    if (m.contains('not confirmed')) {
+      return 'البريد غير مؤكَّد. أكّده من لوحة Supabase أو أنشئ الحساب من تبويب المستخدمين';
+    }
+    if (m.contains('logins are disabled') || m.contains('provider is disabled')) {
+      return 'تسجيل الدخول بالبريد معطّل في إعدادات Supabase';
+    }
+    if (m.contains('banned')) return 'هذا الحساب موقوف';
+    if (m.contains('rate limit')) {
+      return 'محاولات كثيرة. انتظر بضع دقائق ثم أعد المحاولة';
+    }
+    return 'تعذر تسجيل الدخول (${error.statusCode ?? 'خطأ'}): ${error.message}';
   }
   if (error is PostgrestException) {
     if (error.code == '23505') return 'هذه القيمة موجودة مسبقاً';
