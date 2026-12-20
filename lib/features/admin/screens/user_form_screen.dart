@@ -218,6 +218,7 @@ class _UserFormScreenState extends State<UserFormScreen> {
                 ('status:cancelled', 'منع إلغاء الطلبات'),
                 ('receive', 'منع تسجيل استلام الطلبات'),
                 ('returns', 'منع تسجيل إرجاع المرتجعات للمتجر'),
+                ('print', 'منع طباعة البوليصات'),
                 ('users', 'منع إدارة المستخدمين'),
                 ('settings', 'منع تعديل الإعدادات والأجور'),
               ])

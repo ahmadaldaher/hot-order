@@ -9,6 +9,7 @@ import '../../auth/screens/auth_gate.dart';
 import '../../../core/widgets/order_card.dart' show formatMoney;
 import '../../merchant/screens/new_order_screen.dart' show latinDigits;
 import 'admin_orders_tab.dart';
+import 'waybill_print_screen.dart' show WaybillPrintScreen, hexColor;
 import 'admin_settlements_tab.dart';
 import 'admin_users_tab.dart';
 
@@ -121,6 +122,28 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
         },
       );
 
+  Future<void> _pickColor(Map<String, dynamic> route) async {
+    const palette = [
+      '#D90429', '#F77F00', '#E9C46A', '#2A9D8F', '#2E7D32', '#1D7FD6',
+      '#3A0CA3', '#7B2CBF', '#F72585', '#6D4C41', '#455A64', '#00B4D8',
+    ];
+    final hex = await showDialog<String>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text('لون مسار: ${route['name']}'),
+        content: Wrap(spacing: 12, runSpacing: 12, children: [
+          for (final h in palette)
+            InkWell(
+              onTap: () => Navigator.pop(c, h),
+              child: CircleAvatar(radius: 20, backgroundColor: hexColor(h)),
+            ),
+        ]),
+      ),
+    );
+    if (hex == null) return;
+    await _run(() => _db.from('routes').update({'color': hex}).eq('id', route['id']));
+  }
+
   Widget _routesWithFees() => FutureBuilder<List<Rows>>(
         future: Future.wait<Rows>([
           _rows('routes', 'id'),
@@ -147,6 +170,12 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
           return Column(children: [
             for (final r in routes)
               ListTile(
+                leading: InkWell(
+                  onTap: () => _pickColor(r),
+                  child: CircleAvatar(
+                      radius: 14,
+                      backgroundColor: hexColor(r['color'] as String?)),
+                ),
                 title: Text(r['name'] as String),
                 subtitle: Text(feeText(r)),
                 onTap: () => _editFee(r, currencies),
@@ -256,6 +285,11 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
           appBar: AppBar(
             title: const Text('لوحة الإدارة'),
             actions: [
+              IconButton(
+                  tooltip: 'طباعة البوليصات',
+                  onPressed: () => Navigator.push(context,
+                      MaterialPageRoute(builder: (_) => const WaybillPrintScreen())),
+                  icon: const Icon(Icons.print)),
               IconButton(
                   tooltip: 'رمز PIN',
                   onPressed: () => showPinSetup(context),
