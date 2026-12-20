@@ -39,6 +39,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       await showDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
+        scrollable: true,
           title: Text(title),
           content: Text(body),
           actions: [

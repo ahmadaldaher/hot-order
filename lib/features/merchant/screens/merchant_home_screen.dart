@@ -34,6 +34,7 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
     final yes = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
+        scrollable: true,
         title: const Text('إلغاء الطلب؟'),
         content: Text(order.text('tracking_code')),
         actions: [

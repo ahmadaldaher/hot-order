@@ -43,6 +43,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
+        scrollable: true,
         title: Text(title),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           for (var i = 0; i < labels.length; i++)
@@ -130,6 +131,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
     final hex = await showDialog<String>(
       context: context,
       builder: (c) => AlertDialog(
+        scrollable: true,
         title: Text('لون مسار: ${route['name']}'),
         content: Wrap(spacing: 12, runSpacing: 12, children: [
           for (final h in palette)
@@ -198,6 +200,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
       context: context,
       builder: (c) => StatefulBuilder(
         builder: (_, set) => AlertDialog(
+        scrollable: true,
           title: Text('أجور التوصيل: ${route['name']}'),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
             DropdownButtonFormField<String>(
@@ -245,7 +248,32 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
     if (saved && mounted) setState(() {});
   }
 
+  Widget _deliveryCodeTile() => FutureBuilder<Map<String, dynamic>?>(
+        future: _db
+            .from('app_settings')
+            .select('value')
+            .eq('key', 'require_delivery_code')
+            .maybeSingle(),
+        builder: (_, snap) => Card(
+          child: SwitchListTile(
+            title: const Text('رمز تأكيد استلام العميل'),
+            subtitle: const Text(
+                'عند التفعيل يُلزَم المندوب بإدخال رمز يرسله العميل قبل "تم التسليم"'),
+            value: snap.data?['value'] == true,
+            onChanged: snap.connectionState != ConnectionState.done
+                ? null
+                : (v) async {
+                    final ok = await runSensitive(context, 'set_app_setting',
+                        {'p_key': 'require_delivery_code', 'p_value': v});
+                    if (ok && mounted) setState(() {});
+                  },
+          ),
+        ),
+      );
+
   Widget _settings() => CenteredBody(children: [
+          _deliveryCodeTile(),
+          const SizedBox(height: 16),
           _section('مسارات التوصيل وأجورها', _addRoute, [_routesWithFees()]),
           const SizedBox(height: 16),
           _section('العملات', _addCurrency, [

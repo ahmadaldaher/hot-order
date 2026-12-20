@@ -47,6 +47,7 @@ class _OrderScanScreenState extends ConsumerState<OrderScanScreen> {
       final yes = await showDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
+        scrollable: true,
           title: Text('تأكيد: $label'),
           content: Text(order.text('tracking_code')),
           actions: [

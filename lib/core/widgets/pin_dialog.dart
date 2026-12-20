@@ -10,19 +10,24 @@ void _toast(BuildContext c, String m) {
 }
 
 Future<List<String>?> _pinForm(
-    BuildContext context, String title, List<String> labels) async {
+    BuildContext context, String title, List<String> labels,
+    {String? hint}) async {
   final controllers = [for (final _ in labels) TextEditingController()];
   final ok = await showDialog<bool>(
     context: context,
     builder: (c) => AlertDialog(
+        scrollable: true,
       title: Text(title),
       content: Column(mainAxisSize: MainAxisSize.min, children: [
+        if (hint != null) Text(hint),
         for (var i = 0; i < labels.length; i++)
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: TextField(
               controller: controllers[i],
               obscureText: true,
+              enableSuggestions: false,
+              autocorrect: false,
               keyboardType: TextInputType.number,
               maxLength: 8,
               autofocus: i == 0,
@@ -61,8 +66,9 @@ Future<bool> showPinSetup(BuildContext context, {bool firstTime = false}) async 
       context,
       has ? 'تغيير رمز PIN' : 'إنشاء رمز PIN',
       has
-          ? ['الرمز الحالي', 'الرمز الجديد (4 إلى 8 أرقام)', 'تأكيد الرمز الجديد']
-          : ['رمز جديد (4 إلى 8 أرقام)', 'تأكيد الرمز'],
+          ? ['الرمز الحالي', 'الرمز الجديد', 'تأكيد الرمز الجديد']
+          : ['الرمز الجديد', 'تأكيد الرمز'],
+      hint: 'الرمز من 4 إلى 8 أرقام',
     );
     if (v == null) return false;
     final newPin = has ? v[1] : v[0];
@@ -118,4 +124,40 @@ Future<String?> askPin(BuildContext context,
   if (!context.mounted) return null;
   final v = await _pinForm(context, title, ['رمز PIN']);
   return v?.first;
+}
+
+// رمز العميل الذي يؤكد به المندوب التسليم
+Future<String?> askDeliveryCode(BuildContext context) async {
+  final controller = TextEditingController();
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (c) => AlertDialog(
+      scrollable: true,
+      title: const Text('رمز تأكيد استلام العميل'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        const Text('اطلب من العميل الرمز الذي وصله من الشركة'),
+        const SizedBox(height: 8),
+        TextField(
+          controller: controller,
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          maxLength: 6,
+          textDirection: TextDirection.ltr,
+          decoration: const InputDecoration(labelText: 'رمز العميل', counterText: ''),
+          onSubmitted: (_) => Navigator.pop(c, true),
+        ),
+      ]),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('إلغاء')),
+        FilledButton(
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('تأكيد')),
+      ],
+    ),
+  );
+  final v = latinDigits(controller.text.trim());
+  controller.dispose();
+  return ok == true && v.isNotEmpty ? v : null;
 }

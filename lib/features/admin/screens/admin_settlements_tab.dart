@@ -35,6 +35,7 @@ class _AdminSettlementsTabState extends State<AdminSettlementsTab> {
     final yes = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
+        scrollable: true,
         title: Text('تصفية حساب $name'),
         content: Text('المبلغ: ${formatMoney(amount)} $cur\n'
             'ستُعلَّم الطلبات المسلّمة بهذه العملة كمصفّاة، ولا يمكن التراجع.'),

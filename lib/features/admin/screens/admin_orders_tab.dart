@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../core/utils/order_actions.dart';
+import '../../../core/widgets/delivery_code_dialog.dart';
 import '../../../core/widgets/pin_dialog.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/errors/error_handler.dart';
@@ -55,6 +56,7 @@ class _AdminOrdersTabState extends State<AdminOrdersTab> {
     final yes = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
+        scrollable: true,
         title: const Text('إلغاء الطلب؟'),
         content: Text(order.text('tracking_code')),
         actions: [
@@ -135,6 +137,12 @@ class _AdminOrdersTabState extends State<AdminOrdersTab> {
                 order: order,
                 showMerchant: true,
                 extra: [
+                  if (!const ['delivered', 'returned', 'cancelled']
+                      .contains(order.status))
+                    TextButton(
+                      onPressed: () => showDeliveryCode(context, order),
+                      child: const Text('رمز تأكيد التسليم'),
+                    ),
                   if (!const ['delivered', 'returned', 'cancelled']
                       .contains(order.status))
                     TextButton(

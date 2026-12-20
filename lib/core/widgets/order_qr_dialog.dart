@@ -22,6 +22,7 @@ void showOrderQr(BuildContext context, String code) {
   showDialog<void>(
     context: context,
     builder: (c) => AlertDialog(
+        scrollable: true,
       title: SelectableText(code, textDirection: TextDirection.ltr),
       content: SizedBox(
         width: 260,
@@ -50,6 +51,7 @@ Future<void> openOrderByCode(BuildContext context) async {
   final code = await showDialog<String>(
     context: context,
     builder: (c) => AlertDialog(
+        scrollable: true,
       title: const Text('فتح طلب برمزه'),
       content: TextField(
         controller: controller,
