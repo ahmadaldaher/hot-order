@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/pin_dialog.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/errors/error_handler.dart';
 import '../../../core/widgets/responsive_layout.dart';
@@ -27,11 +28,8 @@ class _AdminUsersTabState extends State<AdminUsersTab> {
   }
 
   Future<void> _toggle(Map<String, dynamic> user, bool active) async {
-    try {
-      await _db.from('profiles').update({'is_active': active}).eq('id', user['id']);
-    } catch (e) {
-      if (mounted) showError(context, e);
-    }
+    await runSensitive(context, 'update_user_profile',
+        {'p_user': user['id'], 'p_data': {'is_active': active}});
     if (mounted) setState(() {});
   }
 

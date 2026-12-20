@@ -111,3 +111,11 @@ Future<bool> runSensitive(
     return false;
   }
 }
+
+Future<String?> askPin(BuildContext context,
+    {String title = 'أدخل رمز PIN للتأكيد'}) async {
+  if (!await ensureMyPin(context)) return null;
+  if (!context.mounted) return null;
+  final v = await _pinForm(context, title, ['رمز PIN']);
+  return v?.first;
+}

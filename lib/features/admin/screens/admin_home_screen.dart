@@ -6,6 +6,8 @@ import '../../../core/errors/error_handler.dart';
 import '../../../core/widgets/responsive_layout.dart';
 import '../../../shared/models/profile.dart';
 import '../../auth/screens/auth_gate.dart';
+import '../../../core/widgets/order_card.dart' show formatMoney;
+import '../../merchant/screens/new_order_screen.dart' show latinDigits;
 import 'admin_orders_tab.dart';
 import 'admin_settlements_tab.dart';
 import 'admin_users_tab.dart';
@@ -119,22 +121,103 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
         },
       );
 
-  Widget _settings() => CenteredBody(children: [
-          _section('مسارات التوصيل', _addRoute, [
-            _loader(
-              _rows('routes', 'id'),
-              (rows) => [
-                for (final r in rows)
-                  SwitchListTile(
-                    title: Text(r['name'] as String),
-                    value: r['is_active'] as bool,
-                    onChanged: (v) => _run(() => _db
-                        .from('routes')
-                        .update({'is_active': v}).eq('id', r['id'])),
-                  ),
+  Widget _routesWithFees() => FutureBuilder<List<Rows>>(
+        future: Future.wait<Rows>([
+          _rows('routes', 'id'),
+          _rows('route_fees', 'route_id'),
+          _rows('currencies', 'created_at'),
+        ]),
+        builder: (_, snap) {
+          if (snap.hasError) {
+            return ListTile(title: Text(errorMessage(snap.error!)));
+          }
+          if (!snap.hasData) {
+            return const Padding(
+                padding: EdgeInsets.all(16),
+                child: Center(child: CircularProgressIndicator()));
+          }
+          final routes = snap.data![0], fees = snap.data![1];
+          final currencies = snap.data![2].where((c) => c['is_active'] == true).toList();
+          String feeText(Map<String, dynamic> r) {
+            final mine = fees.where((f) => f['route_id'] == r['id']);
+            return mine.isEmpty
+                ? 'لم تُحدَّد أجور التوصيل بعد'
+                : mine.map((f) => '${f['currency']}: ${formatMoney(num.parse('${f['fee']}'))}').join(' • ');
+          }
+          return Column(children: [
+            for (final r in routes)
+              ListTile(
+                title: Text(r['name'] as String),
+                subtitle: Text(feeText(r)),
+                onTap: () => _editFee(r, currencies),
+                trailing: Switch(
+                  value: r['is_active'] as bool,
+                  onChanged: (v) => _run(() => _db
+                      .from('routes')
+                      .update({'is_active': v}).eq('id', r['id'])),
+                ),
+              ),
+          ]);
+        },
+      );
+
+  Future<void> _editFee(Map<String, dynamic> route, Rows currencies) async {
+    if (currencies.isEmpty) return;
+    var code = currencies.first['code'] as String;
+    final amount = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (_, set) => AlertDialog(
+          title: Text('أجور التوصيل: ${route['name']}'),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            DropdownButtonFormField<String>(
+              initialValue: code,
+              decoration: const InputDecoration(labelText: 'العملة'),
+              items: [
+                for (final cur in currencies)
+                  DropdownMenuItem(
+                      value: cur['code'] as String,
+                      child: Text('${cur['name']} (${cur['code']})'))
               ],
+              onChanged: (v) => set(() => code = v ?? code),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: amount,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'مبلغ الأجور'),
             ),
           ]),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(c, false),
+                child: const Text('إلغاء')),
+            FilledButton(
+                onPressed: () => Navigator.pop(c, true),
+                child: const Text('حفظ')),
+          ],
+        ),
+      ),
+    );
+    final fee = num.tryParse(latinDigits(amount.text.trim()));
+    amount.dispose();
+    if (ok != true) return;
+    if (fee == null || fee < 0) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('أدخل مبلغاً صحيحاً')));
+      }
+      return;
+    }
+    if (!mounted) return;
+    final saved = await runSensitive(context, 'set_route_fee',
+        {'p_route': route['id'], 'p_currency': code, 'p_fee': fee});
+    if (saved && mounted) setState(() {});
+  }
+
+  Widget _settings() => CenteredBody(children: [
+          _section('مسارات التوصيل وأجورها', _addRoute, [_routesWithFees()]),
           const SizedBox(height: 16),
           _section('العملات', _addCurrency, [
             _loader(

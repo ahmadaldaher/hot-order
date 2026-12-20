@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/errors/error_handler.dart';
+import '../../../core/widgets/pin_dialog.dart';
 import '../../../core/widgets/responsive_layout.dart';
 import '../../merchant/screens/new_order_screen.dart' show latinDigits;
 
@@ -39,11 +40,19 @@ class _UserFormScreenState extends State<UserFormScreen> {
   };
   List<String> _allRoutes = [];
   bool _busy = false;
+  bool _primaryMe = false;
+  late final bool _targetPrimary = widget.user?['is_primary'] == true;
+  late final Set<String> _deny = {
+    for (final d in ((widget.user?['permissions'] as Map?)?['deny'] as List? ?? [])) '$d'
+  };
+  late bool _routeOnly =
+      (widget.user?['permissions'] as Map?)?['match_route_only'] == true;
 
   @override
   void initState() {
     super.initState();
     _loadRoutes();
+    _loadMe();
   }
 
   Future<void> _loadRoutes() async {
@@ -55,6 +64,15 @@ class _UserFormScreenState extends State<UserFormScreen> {
             for (final r in rows) r['name'] as String,
             ..._routes,
           }.toList());
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
+  Future<void> _loadMe() async {
+    try {
+      final r = await _db.rpc('is_primary_admin');
+      if (mounted) setState(() => _primaryMe = r == true);
     } catch (e) {
       if (mounted) showError(context, e);
     }
@@ -77,17 +95,22 @@ class _UserFormScreenState extends State<UserFormScreen> {
         'role': _role,
         'assigned_routes': isDriver ? _routes.toList() : <String>[],
         'driver_commission_rate': isDriver ? num.parse(_v('rate')) : 0,
+        if (_role == 'admin' && _primaryMe && !_targetPrimary)
+          'permissions': {'deny': _deny.toList(), 'match_route_only': _routeOnly},
       };
       if (_edit) {
-        final rows = await _db
-            .from('profiles')
-            .update(data)
-            .eq('id', widget.user!['id'])
-            .select();
-        if (rows.isEmpty) throw StateError('no rows');
+        final ok = await runSensitive(
+            context, 'update_user_profile', {'p_user': widget.user!['id'], 'p_data': data});
+        if (!ok) return;
       } else {
-        await _db.functions.invoke('admin-users',
-            body: {...data, 'email': _v('email'), 'password': _c['password']!.text});
+        final pin = await askPin(context, title: 'رمز PIN لإنشاء الحساب');
+        if (pin == null) return;
+        await _db.functions.invoke('admin-users', body: {
+          ...data,
+          'email': _v('email'),
+          'password': _c['password']!.text,
+          'pin': pin
+        });
       }
       if (mounted) Navigator.pop(context, true);
     } on FunctionException catch (e) {
@@ -156,10 +179,11 @@ class _UserFormScreenState extends State<UserFormScreen> {
             DropdownButtonFormField<String>(
               initialValue: _role,
               decoration: const InputDecoration(labelText: 'الدور'),
-              items: const [
-                DropdownMenuItem(value: 'merchant', child: Text('تاجر')),
-                DropdownMenuItem(value: 'driver', child: Text('مندوب')),
-                DropdownMenuItem(value: 'admin', child: Text('إدارة')),
+              items: [
+                const DropdownMenuItem(value: 'merchant', child: Text('تاجر')),
+                const DropdownMenuItem(value: 'driver', child: Text('مندوب')),
+                if (_primaryMe || _role == 'admin')
+                  const DropdownMenuItem(value: 'admin', child: Text('إدارة')),
               ],
               onChanged: _self ? null : (v) => setState(() => _role = v ?? _role),
             ),
@@ -182,6 +206,41 @@ class _UserFormScreenState extends State<UserFormScreen> {
               ]),
               const SizedBox(height: 12),
             ],
+            if (_role == 'admin' && _primaryMe && !_targetPrimary) ...[
+              Text('تقييد صلاحيات هذا المدير',
+                  style: Theme.of(context).textTheme.titleMedium),
+              for (final (key, label) in const [
+                ('settle', 'منع الجرد والتصفية'),
+                ('assign', 'منع تعيين المناديب'),
+                ('status', 'منع تغيير حالة الطلبات كلياً'),
+                ('status:delivered', 'منع تحويل الطلب إلى "تم التسليم"'),
+                ('status:returned', 'منع تحويل الطلب إلى "مرتجع"'),
+                ('status:cancelled', 'منع إلغاء الطلبات'),
+                ('receive', 'منع تسجيل استلام الطلبات'),
+                ('returns', 'منع تسجيل إرجاع المرتجعات للمتجر'),
+                ('users', 'منع إدارة المستخدمين'),
+                ('settings', 'منع تعديل الإعدادات والأجور'),
+              ])
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(label),
+                  value: _deny.contains(key),
+                  onChanged: (v) =>
+                      setState(() => v == true ? _deny.add(key) : _deny.remove(key)),
+                ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('تعيين مناديب مسار الطلب فقط'),
+                value: _routeOnly,
+                onChanged: (v) => setState(() => _routeOnly = v),
+              ),
+              const SizedBox(height: 12),
+            ],
+            if (_targetPrimary)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 12),
+                child: Text('هذا هو المدير الأساسي: صلاحياته كاملة ولا تُقيَّد.'),
+              ),
             FilledButton(
               onPressed: _busy ? null : _save,
               child: _busy
