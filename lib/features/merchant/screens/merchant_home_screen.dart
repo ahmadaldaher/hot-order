@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/errors/error_handler.dart';
 import '../../../core/utils/order_actions.dart';
@@ -158,6 +159,10 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
           appBar: AppBar(
             title: Text('متجر ${widget.profile.fullName}'),
             actions: [
+              IconButton(
+                  tooltip: 'مسح رمز QR بالكاميرا',
+                  onPressed: () => context.push('/scan'),
+                  icon: const Icon(Icons.qr_code_scanner)),
               IconButton(
                   tooltip: 'تسجيل الخروج',
                   onPressed: () => signOut(context),

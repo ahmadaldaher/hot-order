@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/widgets/order_qr_dialog.dart';
 import '../../../core/widgets/pin_dialog.dart';
@@ -323,8 +324,8 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
                   onPressed: () => showPinSetup(context),
                   icon: const Icon(Icons.pin)),
               IconButton(
-                  tooltip: 'فتح طلب برمزه',
-                  onPressed: () => openOrderByCode(context),
+                  tooltip: 'مسح رمز QR بالكاميرا',
+                  onPressed: () => context.push('/scan'),
                   icon: const Icon(Icons.qr_code_scanner)),
               IconButton(
                   tooltip: 'تسجيل الخروج',
