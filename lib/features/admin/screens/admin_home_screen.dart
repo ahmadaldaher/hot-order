@@ -272,8 +272,87 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
         ),
       );
 
+  Widget _returnCodeTile() => FutureBuilder<Map<String, dynamic>?>(
+        future: _db
+            .from('app_settings')
+            .select('value')
+            .eq('key', 'require_return_code')
+            .maybeSingle(),
+        builder: (_, snap) => Card(
+          child: SwitchListTile(
+            title: const Text('رمز تسليم المرتجع للشركة'),
+            subtitle: const Text(
+                'عند التفعيل يُلزَم المندوب بإدخال رمز يعطيه مسؤول المرتجعات عند استلامه الطرد'),
+            value: snap.data?['value'] == true,
+            onChanged: snap.connectionState != ConnectionState.done
+                ? null
+                : (v) async {
+                    final ok = await runSensitive(context, 'set_app_setting',
+                        {'p_key': 'require_return_code', 'p_value': v});
+                    if (ok && mounted) setState(() {});
+                  },
+          ),
+        ),
+      );
+
+  Widget _officerPhoneTile() => FutureBuilder<Map<String, dynamic>?>(
+        future: _db
+            .from('app_settings')
+            .select('value')
+            .eq('key', 'returns_officer_phone')
+            .maybeSingle(),
+        builder: (_, snap) {
+          final phone = '${snap.data?['value'] ?? ''}';
+          return Card(
+            child: ListTile(
+              title: const Text('واتساب مسؤول المرتجعات'),
+              subtitle: Text(phone.isEmpty ? 'لم يُحدَّد' : phone),
+              trailing: const Icon(Icons.edit),
+              onTap: snap.connectionState != ConnectionState.done
+                  ? null
+                  : () => _editOfficerPhone(phone),
+            ),
+          );
+        },
+      );
+
+  Future<void> _editOfficerPhone(String current) async {
+    final controller = TextEditingController(text: current);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        scrollable: true,
+        title: const Text('واتساب مسؤول المرتجعات'),
+        content: TextField(
+          controller: controller,
+          keyboardType: TextInputType.phone,
+          textDirection: TextDirection.ltr,
+          decoration: const InputDecoration(labelText: 'الرقم (مثل 0944000000)'),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: const Text('إلغاء')),
+          FilledButton(
+              onPressed: () => Navigator.pop(c, true),
+              child: const Text('حفظ')),
+        ],
+      ),
+    );
+    final phone = latinDigits(controller.text.trim());
+    controller.dispose();
+    if (ok != true || !mounted) return;
+    final saved = await runSensitive(context, 'set_app_setting',
+        {'p_key': 'returns_officer_phone', 'p_value': phone});
+    if (saved && mounted) setState(() {});
+  }
+
   Widget _settings() => CenteredBody(children: [
           _deliveryCodeTile(),
+          const SizedBox(height: 8),
+          _returnCodeTile(),
+          const SizedBox(height: 8),
+          _officerPhoneTile(),
           const SizedBox(height: 16),
           _section('مسارات التوصيل وأجورها', _addRoute, [_routesWithFees()]),
           const SizedBox(height: 16),

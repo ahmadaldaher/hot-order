@@ -15,6 +15,10 @@ import '../../auth/screens/auth_gate.dart';
 
 const _activeStatuses = ['assigned', 'picked_up', 'in_transit'];
 
+bool _isActive(Order o) =>
+    _activeStatuses.contains(o.status) ||
+    (o.status == 'returned' && o.data['returned_to_company'] != true);
+
 class DriverHomeScreen extends StatefulWidget {
   const DriverHomeScreen({super.key, required this.profile});
   final Profile profile;
@@ -84,7 +88,34 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     }
   }
 
-  Widget _failed(Object error, VoidCallback retry) => Center(
+  Future<void> _handReturn(Order order) async {
+    try {
+      final s = await _db
+          .from('app_settings')
+          .select('value')
+          .eq('key', 'require_return_code')
+          .maybeSingle();
+      final params = <String, dynamic>{'p_order': order.id};
+      if (s?['value'] == true) {
+        if (!mounted) return;
+        final code = await askCode(context,
+            title: 'رمز تسليم المرتجع',
+            hint: 'اطلب الرمز من مسؤول المرتجعات عند تسليمه الطرد');
+        if (code == null) return;
+        params['p_code'] = code;
+      }
+      if (!mounted) return;
+      final ok = await runSensitive(context, 'confirm_return_to_company', params);
+      if (ok && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('تم تسجيل تسليم المرتجع للشركة')));
+      }
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
+  Widget _failed(Object error, VoidCallback retry) = Center(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Text(errorMessage(error)),
           TextButton(onPressed: retry, child: const Text('إعادة المحاولة')),
@@ -92,6 +123,13 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       );
 
   List<Widget> _actions(Order order) {
+    if (order.status == 'returned' && order.data['returned_to_company'] != true) {
+      return [
+        FilledButton(
+            onPressed: () => _handReturn(order),
+            child: const Text('تسليم المرتجع للشركة')),
+      ];
+    }
     if (order.status == 'assigned' &&
         order.data['assignment_status'] == 'awaiting') {
       return [
@@ -207,12 +245,12 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
               return TabBarView(children: [
                 _list(
                     all
-                        .where((o) => _activeStatuses.contains(o.status))
+                        .where(_isActive)
                         .toList(),
                     'لا توجد طلبات موكلة إليك حالياً'),
                 _list(
                     all
-                        .where((o) => !_activeStatuses.contains(o.status))
+                        .where((o) => !_isActive(o))
                         .toList()
                         .reversed
                         .toList(),

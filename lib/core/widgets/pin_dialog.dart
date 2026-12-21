@@ -161,3 +161,40 @@ Future<String?> askDeliveryCode(BuildContext context) async {
   controller.dispose();
   return ok == true && v.isNotEmpty ? v : null;
 }
+
+// نافذة إدخال رمز عامة (رمز المرتجع وغيره)
+Future<String?> askCode(BuildContext context,
+    {required String title, String hint = ''}) async {
+  final controller = TextEditingController();
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (c) => AlertDialog(
+      scrollable: true,
+      title: Text(title),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        if (hint.isNotEmpty) Text(hint),
+        const SizedBox(height: 8),
+        TextField(
+          controller: controller,
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          maxLength: 6,
+          textDirection: TextDirection.ltr,
+          decoration: const InputDecoration(labelText: 'الرمز', counterText: ''),
+          onSubmitted: (_) => Navigator.pop(c, true),
+        ),
+      ]),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('إلغاء')),
+        FilledButton(
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('تأكيد')),
+      ],
+    ),
+  );
+  final v = latinDigits(controller.text.trim());
+  controller.dispose();
+  return ok == true && v.isNotEmpty ? v : null;
+}

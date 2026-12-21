@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../core/utils/order_actions.dart';
 import '../../../core/widgets/delivery_code_dialog.dart';
 import '../../../core/widgets/pin_dialog.dart';
+import '../../../core/widgets/return_code_dialog.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/errors/error_handler.dart';
 import '../../../core/widgets/order_card.dart';
@@ -154,6 +155,18 @@ class _AdminOrdersTabState extends State<AdminOrdersTab> {
                           ? 'إلغاء تسجيل الاستلام'
                           : 'تسجيل استلام الطلب'),
                     ),
+                  if (order.status == 'returned' &&
+                      order.data['returned_to_company'] != true) ...[
+                    TextButton(
+                      onPressed: () => showReturnCode(context, order),
+                      child: const Text('رمز تسليم المرتجع'),
+                    ),
+                    TextButton(
+                      onPressed: () => runSensitive(context,
+                          'confirm_return_to_company', {'p_order': order.id}),
+                      child: const Text('تسجيل التسليم للشركة'),
+                    ),
+                  ],
                   if (order.status == 'returned' &&
                       order.data['returned_to_merchant'] != true)
                     TextButton(

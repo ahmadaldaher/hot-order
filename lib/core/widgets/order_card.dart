@@ -69,7 +69,9 @@ class OrderCard extends StatelessWidget {
           if (order.status == 'returned')
             Text(order.data['returned_to_merchant'] == true
                 ? 'أُعيد إلى المتجر ✓ (${_when(order.text('returned_to_merchant_at'))})'
-                : 'مرتجع: لم يُسلَّم للمتجر بعد'),
+                : order.data['returned_to_company'] == true
+                    ? 'مرتجع: سُلِّم للشركة ✓ (${_when(order.text('returned_to_company_at'))}) وبانتظار إعادته للمتجر'
+                    : 'مرتجع: لدى المندوب ولم يُسلَّم للشركة بعد'),
           if (order.text('notes').isNotEmpty)
             Text('ملاحظات: ${order.text('notes')}'),
           Wrap(children: [
