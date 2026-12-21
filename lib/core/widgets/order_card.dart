@@ -64,6 +64,8 @@ class OrderCard extends StatelessWidget {
           Text('آخر تغيير للحالة: ${_when(order.text('status_changed_at'))}'),
           Text('التاجر: ${order.data['sent_by_merchant'] == true ? 'أرسل الطلب ✓' : 'لم يرسله بعد'}'
               '   •   الإدارة: ${order.data['received_by_admin'] == true ? 'استلمته ✓ (${_when(order.text('received_at'))})' : 'لم تستلمه بعد'}'),
+          if (order.data['entered_by_company'] == true)
+            const Text('أضافته الشركة نيابةً عن التاجر ✓'),
           if (order.data['assignment_status'] == 'awaiting')
             const Text('بانتظار قبول المندوب'),
           if (order.status == 'returned')

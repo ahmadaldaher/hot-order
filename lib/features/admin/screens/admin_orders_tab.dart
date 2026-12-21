@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../core/utils/order_actions.dart';
 import '../../../core/widgets/delivery_code_dialog.dart';
+import '../../merchant/screens/new_order_screen.dart';
 import '../../../core/widgets/pin_dialog.dart';
 import '../../../core/widgets/return_code_dialog.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -111,6 +112,15 @@ class _AdminOrdersTabState extends State<AdminOrdersTab> {
                   ].any((s) => s.toLowerCase().contains(query)))
               .toList();
           return CenteredBody(children: [
+            FilledButton.icon(
+              onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => const NewOrderScreen(onBehalf: true))),
+              icon: const Icon(Icons.add_box_outlined),
+              label: const Text('إضافة طلب نيابةً عن تاجر'),
+            ),
+            const SizedBox(height: 12),
             TextField(
               controller: _search,
               decoration: const InputDecoration(

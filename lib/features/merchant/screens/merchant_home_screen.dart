@@ -64,6 +64,37 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
     }
   }
 
+  late Future<Map<String, dynamic>?> _prefs = _loadPrefs();
+
+  Future<Map<String, dynamic>?> _loadPrefs() => _db
+      .from('merchant_prefs')
+      .select()
+      .eq('merchant_id', widget.profile.id)
+      .maybeSingle();
+
+  Widget _prefsCard() => FutureBuilder<Map<String, dynamic>?>(
+        future: _prefs,
+        builder: (_, snap) => Card(
+          child: SwitchListTile(
+            title: const Text('السماح للشركة بإضافة طلباتي'),
+            subtitle: const Text(
+                'أرسل الطرد وعليه ورقة ببيانات العميل، وتُدخل الشركة الطلب نيابةً عنك. '
+                'يُسجَّل أنك أرسلته وأنها استلمته، ويظهر لك كل طلب تضيفه. يمكنك الإيقاف في أي وقت.'),
+            value: snap.data?['allow_company_entry'] == true,
+            onChanged: snap.connectionState != ConnectionState.done
+                ? null
+                : (v) async {
+                    try {
+                      await _db.rpc('set_company_entry', params: {'p_allow': v});
+                    } catch (e) {
+                      if (mounted) showError(context, e);
+                    }
+                    if (mounted) setState(() => _prefs = _loadPrefs());
+                  },
+          ),
+        ),
+      );
+
   Widget _failed(Object error, VoidCallback retry) => Center(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Text(errorMessage(error)),
@@ -82,10 +113,15 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
             return const Center(child: CircularProgressIndicator());
           }
           if (snap.data!.isEmpty) {
-            return const Center(
-                child: Text('لا توجد طلبات بعد. اضغط "طلب جديد"'));
+            return CenteredBody(children: [
+              _prefsCard(),
+              const SizedBox(height: 24),
+              const Center(child: Text('لا توجد طلبات بعد. اضغط "طلب جديد"')),
+            ]);
           }
           return CenteredBody(children: [
+            _prefsCard(),
+            const SizedBox(height: 8),
             for (final order in snap.data!.map(Order.new))
               OrderCard(
                 key: ValueKey(order.id),

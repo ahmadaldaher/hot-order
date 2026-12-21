@@ -219,6 +219,7 @@ class _UserFormScreenState extends State<UserFormScreen> {
                 ('receive', 'منع تسجيل استلام الطلبات'),
                 ('returns', 'منع تسجيل إرجاع المرتجعات للمتجر'),
                 ('print', 'منع طباعة البوليصات'),
+                ('create_orders', 'منع إضافة طلبات نيابةً عن التجار'),
                 ('users', 'منع إدارة المستخدمين'),
                 ('settings', 'منع تعديل الإعدادات والأجور'),
               ])

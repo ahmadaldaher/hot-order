@@ -8,7 +8,8 @@ String latinDigits(String s) => s.replaceAllMapped(
     RegExp('[٠-٩]'), (m) => '${m[0]!.codeUnitAt(0) - 0x660}');
 
 class NewOrderScreen extends StatefulWidget {
-  const NewOrderScreen({super.key});
+  const NewOrderScreen({super.key, this.onBehalf = false});
+  final bool onBehalf;
 
   @override
   State<NewOrderScreen> createState() => _NewOrderScreenState();
@@ -36,6 +37,8 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
   bool _loading = true;
   bool _busy = false;
   bool _sent = false;
+  List<Map<String, dynamic>> _merchants = [];
+  String? _merchantId;
 
   @override
   void initState() {
@@ -52,6 +55,15 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
           .eq('is_active', true)
           .order('id');
       final fr = await db.from('route_fees').select();
+      if (widget.onBehalf) {
+        final m = await db
+            .from('merchant_prefs')
+            .select('merchant_id, profiles(full_name)')
+            .eq('allow_company_entry', true);
+        _merchants = List<Map<String, dynamic>>.from(m);
+        _merchantId =
+            _merchants.isEmpty ? null : _merchants.first['merchant_id'] as String;
+      }
       final c = await db
           .from('currencies')
           .select()
@@ -85,6 +97,11 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
 
   Future<void> _save() async {
     if (_busy || !_form.currentState!.validate()) return;
+    if (widget.onBehalf && _merchantId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('لا يوجد تاجر سمح للشركة بإضافة طلباته')));
+      return;
+    }
     if (_fee == null) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
           content: Text('لم تحدد الإدارة أجور هذا المسار بهذه العملة')));
@@ -105,9 +122,11 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
         'delivery_fee': _fee,
         'route_tag': _route,
         'currency': _currency,
-        'merchant_id': Supabase.instance.client.auth.currentUser!.id,
+        'merchant_id': widget.onBehalf
+            ? _merchantId
+            : Supabase.instance.client.auth.currentUser!.id,
       }).select('id').single();
-      if (_sent) {
+      if (_sent && !widget.onBehalf) {
         await Supabase.instance.client.rpc('mark_merchant_sent',
             params: {'p_order': created['id'], 'p_sent': true});
       }
@@ -161,16 +180,42 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
     }
     if (_route == null || _currency == null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('طلب جديد')),
+        appBar: AppBar(
+          title: Text(widget.onBehalf ? 'طلب جديد نيابةً عن تاجر' : 'طلب جديد')),
         body: const Center(
             child: Text('لا توجد مسارات أو عملات مفعّلة. تواصل مع الإدارة')),
       );
     }
     return Scaffold(
-      appBar: AppBar(title: const Text('طلب جديد')),
+      appBar: AppBar(
+          title: Text(widget.onBehalf ? 'طلب جديد نيابةً عن تاجر' : 'طلب جديد')),
       body: Form(
         key: _form,
         child: CenteredBody(children: [
+          if (widget.onBehalf) ...[
+            if (_merchants.isEmpty)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 12),
+                child: Text(
+                    'لا يوجد تاجر فعّل خيار "السماح للشركة بإضافة طلباتي". يفعّله التاجر من واجهته.',
+                    style: TextStyle(color: Colors.red)),
+              )
+            else
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: DropdownButtonFormField<String>(
+                  initialValue: _merchantId,
+                  decoration: const InputDecoration(labelText: 'التاجر'),
+                  items: [
+                    for (final m in _merchants)
+                      DropdownMenuItem(
+                          value: m['merchant_id'] as String,
+                          child: Text('${(m['profiles'] as Map?)?['full_name'] ?? '—'}'))
+                  ],
+                  onChanged: (v) => setState(() => _merchantId = v),
+                ),
+              ),
+          ],
           _input('customer_name', 'اسم العميل'),
           _input('customer_city', 'المدينة'),
           _input('customer_address', 'العنوان'),
@@ -212,7 +257,8 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
             ),
           ),
           _input('notes', 'ملاحظات', required: false),
-          SwitchListTile(
+          if (!widget.onBehalf)
+            SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('هل أرسلت الطلب إلى الشركة؟'),
             subtitle: Text(_sent ? 'نعم، تم إرساله' : 'لا، لم أرسله بعد'),
