@@ -347,12 +347,38 @@ class _AdminHomeScreenState extends State<AdminHomeScreen> {
     if (saved && mounted) setState(() {});
   }
 
+  Widget _returnFeeTile() => FutureBuilder<Map<String, dynamic>?>(
+        future: _db
+            .from('app_settings')
+            .select('value')
+            .eq('key', 'charge_return_fee')
+            .maybeSingle(),
+        builder: (_, snap) => Card(
+          child: SwitchListTile(
+            title: const Text('المرتجعات غير مجانية'),
+            subtitle: const Text(
+                'عند التفعيل تُحسب أجور التوصيل على التاجر في كل طلب يتحول إلى "مرتجع" بعد التفعيل، '
+                'ويحتفظ المندوب بنسبته. لا يتغير أي طلب مرتجع سابق.'),
+            value: snap.data?['value'] == true,
+            onChanged: snap.connectionState != ConnectionState.done
+                ? null
+                : (v) async {
+                    final ok = await runSensitive(context, 'set_app_setting',
+                        {'p_key': 'charge_return_fee', 'p_value': v});
+                    if (ok && mounted) setState(() {});
+                  },
+          ),
+        ),
+      );
+
   Widget _settings() => CenteredBody(children: [
           _deliveryCodeTile(),
           const SizedBox(height: 8),
           _returnCodeTile(),
           const SizedBox(height: 8),
           _officerPhoneTile(),
+          const SizedBox(height: 8),
+          _returnFeeTile(),
           const SizedBox(height: 16),
           _section('مسارات التوصيل وأجورها', _addRoute, [_routesWithFees()]),
           const SizedBox(height: 16),

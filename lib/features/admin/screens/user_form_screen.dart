@@ -41,6 +41,7 @@ class _UserFormScreenState extends State<UserFormScreen> {
   List<String> _allRoutes = [];
   bool _busy = false;
   bool _primaryMe = false;
+  bool _feeCredit = false;
   late final bool _targetPrimary = widget.user?['is_primary'] == true;
   late final Set<String> _deny = {
     for (final d in ((widget.user?['permissions'] as Map?)?['deny'] as List? ?? [])) '$d'
@@ -73,6 +74,14 @@ class _UserFormScreenState extends State<UserFormScreen> {
     try {
       final r = await _db.rpc('is_primary_admin');
       if (mounted) setState(() => _primaryMe = r == true);
+      if (_edit && widget.user?['role'] == 'merchant') {
+        final p = await _db
+            .from('merchant_prefs')
+            .select('allow_fee_on_merchant')
+            .eq('merchant_id', widget.user!['id'])
+            .maybeSingle();
+        if (mounted) setState(() => _feeCredit = p?['allow_fee_on_merchant'] == true);
+      }
     } catch (e) {
       if (mounted) showError(context, e);
     }
@@ -206,6 +215,19 @@ class _UserFormScreenState extends State<UserFormScreen> {
               ]),
               const SizedBox(height: 12),
             ],
+            if (_edit && _role == 'merchant')
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('السماح بجعل أجور التوصيل على التاجر'),
+                subtitle: const Text(
+                    'يتيح له اختيار "الأجور على التاجر" عند إنشاء الطلب (ائتمان)'),
+                value: _feeCredit,
+                onChanged: (v) async {
+                  final ok = await runSensitive(context, 'set_merchant_fee_credit',
+                      {'p_merchant': widget.user!['id'], 'p_allow': v});
+                  if (ok && mounted) setState(() => _feeCredit = v);
+                },
+              ),
             if (_role == 'admin' && _primaryMe && !_targetPrimary) ...[
               Text('تقييد صلاحيات هذا المدير',
                   style: Theme.of(context).textTheme.titleMedium),

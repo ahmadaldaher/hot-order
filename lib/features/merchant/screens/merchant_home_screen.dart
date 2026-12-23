@@ -168,7 +168,8 @@ class _MerchantHomeScreenState extends State<MerchantHomeScreen> {
                 for (final (label, key) in const [
                   ('مبيعات الطلبات المسلّمة', 'total_sales'),
                   ('المبالغ المصفّاة', 'settled'),
-                  ('المستحق لك لدى الشركة', 'due'),
+                  ('الرصيد (موجب: لك على الشركة، سالب: عليك)', 'due'),
+                  ('أجور توصيل محسوبة عليك', 'fees_charged'),
                 ])
                   Card(
                     child: ListTile(

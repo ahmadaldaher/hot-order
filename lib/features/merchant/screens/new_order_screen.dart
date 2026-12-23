@@ -37,6 +37,8 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
   bool _loading = true;
   bool _busy = false;
   bool _sent = false;
+  bool _feeOnMerchant = false;
+  bool _canFeeOnMerchant = false;
   List<Map<String, dynamic>> _merchants = [];
   String? _merchantId;
 
@@ -55,10 +57,18 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
           .eq('is_active', true)
           .order('id');
       final fr = await db.from('route_fees').select();
+      if (!widget.onBehalf) {
+        final p = await db
+            .from('merchant_prefs')
+            .select('allow_fee_on_merchant')
+            .eq('merchant_id', db.auth.currentUser!.id)
+            .maybeSingle();
+        _canFeeOnMerchant = p?['allow_fee_on_merchant'] == true;
+      }
       if (widget.onBehalf) {
         final m = await db
             .from('merchant_prefs')
-            .select('merchant_id, profiles(full_name)')
+            .select('merchant_id, allow_fee_on_merchant, profiles(full_name)')
             .eq('allow_company_entry', true);
         _merchants = List<Map<String, dynamic>>.from(m);
         _merchantId =
@@ -93,6 +103,16 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
 
   num? get _fee => _fees['$_route|$_currency'];
 
+  bool get _canFee {
+    if (!widget.onBehalf) return _canFeeOnMerchant;
+    for (final m in _merchants) {
+      if (m['merchant_id'] == _merchantId) {
+        return m['allow_fee_on_merchant'] == true;
+      }
+    }
+    return false;
+  }
+
   String _value(String k) => latinDigits(_fields[k]!.text.trim());
 
   Future<void> _save() async {
@@ -120,6 +140,7 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
             whatsapp.isEmpty ? _value('customer_phone_call') : whatsapp,
         'goods_price': num.parse(_value('goods_price')),
         'delivery_fee': _fee,
+        'fee_payer': _canFee && _feeOnMerchant ? 'merchant' : 'customer',
         'route_tag': _route,
         'currency': _currency,
         'merchant_id': widget.onBehalf
@@ -212,7 +233,10 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
                           value: m['merchant_id'] as String,
                           child: Text('${(m['profiles'] as Map?)?['full_name'] ?? '—'}'))
                   ],
-                  onChanged: (v) => setState(() => _merchantId = v),
+                  onChanged: (v) => setState(() {
+                    _merchantId = v;
+                    if (!_canFee) _feeOnMerchant = false;
+                  }),
                 ),
               ),
           ],
@@ -256,6 +280,19 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
               ),
             ),
           ),
+          if (_canFee) ...[
+            const Text('من يدفع أجور التوصيل؟'),
+            const SizedBox(height: 6),
+            SegmentedButton<bool>(
+              segments: const [
+                ButtonSegment(value: false, label: Text('على العميل')),
+                ButtonSegment(value: true, label: Text('على التاجر')),
+              ],
+              selected: {_feeOnMerchant},
+              onSelectionChanged: (s) => setState(() => _feeOnMerchant = s.first),
+            ),
+            const SizedBox(height: 12),
+          ],
           _input('notes', 'ملاحظات', required: false),
           if (!widget.onBehalf)
             SwitchListTile(

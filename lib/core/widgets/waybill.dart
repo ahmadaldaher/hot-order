@@ -103,7 +103,10 @@ class Waybill extends StatelessWidget {
                           child: Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                const Text('المطلوب تحصيله',
+                                Text(
+                                    order.data['fee_payer'] == 'merchant'
+                                        ? 'المطلوب (الأجور على التاجر)'
+                                        : 'المطلوب تحصيله',
                                     style: TextStyle(fontSize: 11)),
                                 Text(
                                     '${formatMoney(order.money('total_cod'))} ${order.text('currency')}',

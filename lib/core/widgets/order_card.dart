@@ -64,6 +64,10 @@ class OrderCard extends StatelessWidget {
           Text('آخر تغيير للحالة: ${_when(order.text('status_changed_at'))}'),
           Text('التاجر: ${order.data['sent_by_merchant'] == true ? 'أرسل الطلب ✓' : 'لم يرسله بعد'}'
               '   •   الإدارة: ${order.data['received_by_admin'] == true ? 'استلمته ✓ (${_when(order.text('received_at'))})' : 'لم تستلمه بعد'}'),
+          if (order.data['fee_payer'] == 'merchant')
+            const Text('أجور التوصيل: على حساب التاجر'),
+          if (order.status == 'returned' && order.data['return_fee_charged'] == true)
+            const Text('مرتجع غير مجاني: أجور التوصيل محسوبة على التاجر'),
           if (order.data['entered_by_company'] == true)
             const Text('أضافته الشركة نيابةً عن التاجر ✓'),
           if (order.data['assignment_status'] == 'awaiting')

@@ -115,7 +115,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     }
   }
 
-  Widget _failed(Object error, VoidCallback retry) => Center(
+  Widget _failed(Object error, VoidCallback retry) = Center(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Text(errorMessage(error)),
           TextButton(onPressed: retry, child: const Text('إعادة المحاولة')),
@@ -182,7 +182,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                 for (final (label, key) in const [
                   ('إجمالي الكاش المحصّل', 'total_collected'),
                   ('أرباحك من التوصيل', 'total_earnings'),
-                  ('الواجب تسليمه للإدارة', 'net_due'),
+                  ('الصافي (موجب: تسلّمه للإدارة، سالب: تستحقه من الشركة)', 'net_due'),
                 ])
                   Card(
                     child: ListTile(

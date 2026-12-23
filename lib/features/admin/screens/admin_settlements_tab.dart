@@ -31,13 +31,14 @@ class _AdminSettlementsTabState extends State<AdminSettlementsTab> {
             .limit(30),
       ]);
 
-  Future<void> _settle(String id, String name, String cur, num amount) async {
+  Future<void> _settle(
+      String id, String name, String cur, num amount, String direction) async {
     final yes = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
         scrollable: true,
         title: Text('تصفية حساب $name'),
-        content: Text('المبلغ: ${formatMoney(amount)} $cur\n'
+        content: Text('المبلغ: ${formatMoney(amount.abs())} $cur ($direction)\n'
             'ستُعلَّم الطلبات المسلّمة بهذه العملة كمصفّاة، ولا يمكن التراجع.'),
         actions: [
           TextButton(
@@ -67,10 +68,10 @@ class _AdminSettlementsTabState extends State<AdminSettlementsTab> {
       );
 
   List<Widget> _debts(Rows rows, Map<String, String> names, String idKey,
-      String amountKey, String empty) {
+      String amountKey, String empty, String pos, String neg) {
     final open = rows
         .map(Order.new)
-        .where((r) => r.money(amountKey) > 0)
+        .where((r) => r.money(amountKey) != 0)
         .toList();
     if (open.isEmpty) return [Text(empty)];
     return [
@@ -79,14 +80,15 @@ class _AdminSettlementsTabState extends State<AdminSettlementsTab> {
           child: ListTile(
             title: Text(names[r.text(idKey)] ?? '—'),
             subtitle: Text(
-                '${formatMoney(r.money(amountKey))} ${r.text('currency')}'),
+                '${formatMoney(r.money(amountKey).abs())} ${r.text('currency')} — ${r.money(amountKey) > 0 ? pos : neg}'),
             trailing: FilledButton(
               style: FilledButton.styleFrom(minimumSize: const Size(88, 40)),
               onPressed: () => _settle(
                   r.text(idKey),
                   names[r.text(idKey)] ?? '',
                   r.text('currency'),
-                  r.money(amountKey)),
+                  r.money(amountKey),
+                  r.money(amountKey) > 0 ? pos : neg),
               child: const Text('تصفية'),
             ),
           ),
@@ -131,9 +133,11 @@ class _AdminSettlementsTabState extends State<AdminSettlementsTab> {
                 ),
               ),
             _title('مستحقات التجار لدى الشركة'),
-            ..._debts(d[1], names, 'merchant_id', 'due', 'لا توجد مستحقات'),
+            ..._debts(d[1], names, 'merchant_id', 'due', 'لا توجد مستحقات',
+                'تدفعها الشركة للتاجر', 'يدفعها التاجر للشركة'),
             _title('المطلوب من المناديب للشركة'),
-            ..._debts(d[2], names, 'driver_id', 'net_due', 'لا توجد ذمم'),
+            ..._debts(d[2], names, 'driver_id', 'net_due', 'لا توجد ذمم',
+                'يسلّمها المندوب للشركة', 'تدفعها الشركة للمندوب'),
             _title('آخر التسويات'),
             if (d[4].isEmpty) const Text('لا توجد تسويات بعد'),
             for (final s in d[4].map(Order.new))
