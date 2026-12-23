@@ -115,7 +115,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     }
   }
 
-  Widget _failed(Object error, VoidCallback retry) = Center(
+  Widget _failed(Object error, VoidCallback retry) => Center(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Text(errorMessage(error)),
           TextButton(onPressed: retry, child: const Text('إعادة المحاولة')),
