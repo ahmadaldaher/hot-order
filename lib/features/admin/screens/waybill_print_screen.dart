@@ -21,6 +21,100 @@ Color hexColor(String? hex) {
   }
 }
 
+// ملفات الطباعة: مقاس الورقة وعدد البوليصات ولونها
+class PrintProfile {
+  const PrintProfile({
+    required this.id,
+    required this.name,
+    required this.paper,
+    required this.widthMm,
+    required this.heightMm,
+    required this.cols,
+    required this.rows,
+    this.mono = false,
+    this.guides = true,
+    this.pagePadding = 18,
+    this.cellPadding = 9,
+  });
+
+  final String id;
+  final String name;
+  final String paper;
+  final double widthMm;
+  final double heightMm;
+  final int cols;
+  final int rows;
+  final bool mono;
+  final bool guides;
+  final double pagePadding;
+  final double cellPadding;
+
+  int get perPage => cols * rows;
+  bool get portrait => perPage == 1 && heightMm > widthMm;
+  double get pxWidth => (widthMm * 96 / 25.4).roundToDouble();
+  double get pxHeight => (heightMm * 96 / 25.4).roundToDouble();
+  PdfPageFormat get pdfFormat =>
+      PdfPageFormat(widthMm * PdfPageFormat.mm, heightMm * PdfPageFormat.mm);
+  double get previewWidth => pxWidth > 600 ? 640 : pxWidth * 1.1;
+}
+
+const printProfiles = <PrintProfile>[
+  PrintProfile(
+      id: 'a4x8',
+      name: 'A4 — 8 بوليصات (ملوّن)',
+      paper: 'A4',
+      widthMm: 210,
+      heightMm: 297,
+      cols: 2,
+      rows: 4),
+  PrintProfile(
+      id: 'a4x8bw',
+      name: 'A4 — 8 بوليصات (أبيض وأسود)',
+      paper: 'A4',
+      widthMm: 210,
+      heightMm: 297,
+      cols: 2,
+      rows: 4,
+      mono: true),
+  PrintProfile(
+      id: 'a4x6',
+      name: 'A4 — 6 بوليصات (ملوّن)',
+      paper: 'A4',
+      widthMm: 210,
+      heightMm: 297,
+      cols: 2,
+      rows: 3),
+  PrintProfile(
+      id: 'a4x4',
+      name: 'A4 — 4 بوليصات (ملوّن)',
+      paper: 'A4',
+      widthMm: 210,
+      heightMm: 297,
+      cols: 2,
+      rows: 2),
+  PrintProfile(
+      id: 'a5x2',
+      name: 'A5 — بوليصتان (ملوّن)',
+      paper: 'A5',
+      widthMm: 148,
+      heightMm: 210,
+      cols: 1,
+      rows: 2,
+      pagePadding: 14),
+  PrintProfile(
+      id: 'label100x150',
+      name: 'ملصق حراري 10×15 سم (أحادي اللون)',
+      paper: 'ملصق 10×15',
+      widthMm: 100,
+      heightMm: 150,
+      cols: 1,
+      rows: 1,
+      mono: true,
+      guides: false,
+      pagePadding: 6,
+      cellPadding: 4),
+];
+
 // اختيار الطلبات المراد طباعة بوليصاتها (المُسندة إلى مندوب)
 class WaybillPrintScreen extends StatefulWidget {
   const WaybillPrintScreen({super.key});
@@ -135,15 +229,16 @@ class _WaybillPreviewScreenState extends State<WaybillPreviewScreen> {
   Map<String, String> _drivers = {};
   bool _ready = false;
   bool _busy = false;
-  late final List<Rows> _chunks = [
-    for (var i = 0; i < widget.orders.length; i += 8)
-      widget.orders.sublist(i, math.min(i + 8, widget.orders.length))
-  ];
-  late final List<GlobalKey> _keys = [for (final _ in _chunks) GlobalKey()];
+  PrintProfile _profile = printProfiles.first;
+  String _sort = 'route';
+  bool _pageBreak = false;
+  List<Rows> _chunks = [];
+  List<GlobalKey> _keys = [];
 
   @override
   void initState() {
     super.initState();
+    _rebuildPages();
     _loadExtras();
   }
 
@@ -166,26 +261,79 @@ class _WaybillPreviewScreenState extends State<WaybillPreviewScreen> {
           for (final d in drivers) d['id'] as String: d['full_name'] as String
         };
         _ready = true;
+        _rebuildPages();
       });
     } catch (e) {
       if (mounted) showError(context, e);
     }
   }
 
-  Widget _page(Rows orders) => WaybillPage(cells: [
-        for (final o in orders)
-          Waybill(
-            order: Order(o),
-            color: _colors[o['route_tag']] ?? const Color(0xFFD90429),
-            driverName: _drivers[o['driver_id']] ?? '—',
-          ),
-      ]);
+  int _compare(Map<String, dynamic> a, Map<String, dynamic> b) {
+    final byRoute = '${a['route_tag']}'.compareTo('${b['route_tag']}');
+    final byTime = '${a['created_at']}'.compareTo('${b['created_at']}');
+    if (_sort == 'driver') {
+      final d = (_drivers[a['driver_id']] ?? '')
+          .compareTo(_drivers[b['driver_id']] ?? '');
+      if (d != 0) return d;
+      return byRoute != 0 ? byRoute : byTime;
+    }
+    if (_sort == 'time') return byTime;
+    return byRoute != 0 ? byRoute : byTime;
+  }
+
+  void _rebuildPages() {
+    final sorted = [...widget.orders]..sort(_compare);
+    final per = _profile.perPage;
+    final chunks = <Rows>[];
+    void addChunks(Rows list) {
+      for (var i = 0; i < list.length; i += per) {
+        chunks.add(list.sublist(i, math.min(i + per, list.length)));
+      }
+    }
+
+    if (_pageBreak && per > 1) {
+      final groups = <String, Rows>{};
+      for (final o in sorted) {
+        groups.putIfAbsent('${o['route_tag']}', () => []).add(o);
+      }
+      for (final g in groups.values) {
+        addChunks(g);
+      }
+    } else {
+      addChunks(sorted);
+    }
+    _chunks = chunks;
+    _keys = [for (final _ in chunks) GlobalKey()];
+  }
+
+  Widget _page(Rows orders) => WaybillPage(
+        width: _profile.pxWidth,
+        height: _profile.pxHeight,
+        cols: _profile.cols,
+        rows: _profile.rows,
+        guides: _profile.guides,
+        pagePadding: _profile.pagePadding,
+        cellPadding: _profile.cellPadding,
+        cells: [
+          for (final o in orders)
+            Waybill(
+              order: Order(o),
+              color: _profile.mono
+                  ? Colors.black
+                  : (_colors[o['route_tag']] ?? const Color(0xFFD90429)),
+              driverName: _drivers[o['driver_id']] ?? '—',
+              mono: _profile.mono,
+              portrait: _profile.portrait,
+            ),
+        ],
+      );
 
   Future<void> _print() async {
     if (_busy) return;
     setState(() => _busy = true);
     try {
       final doc = pw.Document();
+      final fmt = _profile.pdfFormat;
       for (final key in _keys) {
         final boundary =
             key.currentContext!.findRenderObject() as RenderRepaintBoundary;
@@ -193,11 +341,11 @@ class _WaybillPreviewScreenState extends State<WaybillPreviewScreen> {
         final data = await image.toByteData(format: ui.ImageByteFormat.png);
         final png = data!.buffer.asUint8List();
         doc.addPage(pw.Page(
-          pageFormat: PdfPageFormat.a4,
+          pageFormat: fmt,
           margin: pw.EdgeInsets.zero,
           build: (_) => pw.Image(pw.MemoryImage(png),
-              width: PdfPageFormat.a4.width,
-              height: PdfPageFormat.a4.height,
+              width: fmt.width,
+              height: fmt.height,
               fit: pw.BoxFit.fill),
         ));
       }
@@ -205,7 +353,7 @@ class _WaybillPreviewScreenState extends State<WaybillPreviewScreen> {
       await Printing.layoutPdf(
           onLayout: (_) async => bytes,
           name: 'HOT-ORDER-waybills',
-          format: PdfPageFormat.a4);
+          format: fmt);
       await _db.rpc('mark_printed',
           params: {'p_orders': [for (final o in widget.orders) o['id']]});
       if (mounted) Navigator.pop(context, true);
@@ -224,6 +372,58 @@ class _WaybillPreviewScreenState extends State<WaybillPreviewScreen> {
         body: !_ready
             ? const Center(child: CircularProgressIndicator())
             : Column(children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                  child: Wrap(
+                    spacing: 12,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      SizedBox(
+                        width: 300,
+                        child: DropdownButtonFormField<String>(
+                          initialValue: _profile.id,
+                          decoration:
+                              const InputDecoration(labelText: 'ملف الطباعة'),
+                          items: [
+                            for (final p in printProfiles)
+                              DropdownMenuItem(value: p.id, child: Text(p.name))
+                          ],
+                          onChanged: (v) => setState(() {
+                            _profile = printProfiles
+                                .firstWhere((p) => p.id == v, orElse: () => _profile);
+                            _rebuildPages();
+                          }),
+                        ),
+                      ),
+                      SizedBox(
+                        width: 200,
+                        child: DropdownButtonFormField<String>(
+                          initialValue: _sort,
+                          decoration: const InputDecoration(labelText: 'الترتيب'),
+                          items: const [
+                            DropdownMenuItem(value: 'route', child: Text('حسب المسار')),
+                            DropdownMenuItem(value: 'driver', child: Text('حسب المندوب')),
+                            DropdownMenuItem(value: 'time', child: Text('حسب وقت الإنشاء')),
+                          ],
+                          onChanged: (v) => setState(() {
+                            _sort = v ?? _sort;
+                            _rebuildPages();
+                          }),
+                        ),
+                      ),
+                      if (_profile.perPage > 1)
+                        FilterChip(
+                          label: const Text('صفحة جديدة لكل مسار'),
+                          selected: _pageBreak,
+                          onSelected: (v) => setState(() {
+                            _pageBreak = v;
+                            _rebuildPages();
+                          }),
+                        ),
+                    ],
+                  ),
+                ),
                 Expanded(
                   child: ListView(
                     padding: const EdgeInsets.all(12),
@@ -231,7 +431,7 @@ class _WaybillPreviewScreenState extends State<WaybillPreviewScreen> {
                       for (var i = 0; i < _chunks.length; i++)
                         Center(
                           child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 640),
+                            constraints: BoxConstraints(maxWidth: _profile.previewWidth),
                             child: Padding(
                               padding: const EdgeInsets.only(bottom: 16),
                               child: Card(
@@ -259,7 +459,7 @@ class _WaybillPreviewScreenState extends State<WaybillPreviewScreen> {
                               height: 18,
                               child: CircularProgressIndicator(strokeWidth: 2))
                           : const Icon(Icons.print),
-                      label: const Text('طباعة (ورق A4)'),
+                      label: Text('طباعة (${_profile.paper})'),
                     ),
                   ),
                 ),
